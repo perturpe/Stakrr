@@ -1,0 +1,31 @@
+name: printr-staking-bot
+region: nyc
+env:
+  - key: NODE_ENV
+    value: production
+  - key: POLL_INTERVAL_SECONDS
+    value: "30"
+  - key: DEFAULT_EVM_CHAIN_ID
+    value: eip155:8453
+  - key: TELEGRAM_BOT_TOKEN
+    scope: RUN_TIME
+    type: SECRET
+    value: ${TELEGRAM_BOT_TOKEN}
+  - key: TELEGRAM_BOT_USERNAME
+    scope: RUN_TIME
+    value: ${TELEGRAM_BOT_USERNAME}
+  - key: DATABASE_URL
+    scope: RUN_TIME
+    type: SECRET
+    value: ${DATABASE_URL}
+workers:
+  - name: bot
+    github:
+      repo: perturpe/StakrrBot
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    dockerfile_path: Dockerfile
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    run_command: npm run start:bot

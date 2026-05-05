@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StakrrBot — Staking Alerts on Telegram</title>
+    <meta name="description" content="Track your Printr staking positions across Solana and EVM chains. Get real-time reward alerts right in Telegram." />
+    <meta property="og:title" content="StakrrBot" />
+    <meta property="og:description" content="Real-time staking reward alerts on Telegram." />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      :root {
+        --bg:        #0c0e14;
+        --surface:   #13161f;
+        --surface2:  #1a1e2b;
+        --border:    rgba(255,255,255,0.07);
+        --text:      #e8eaf0;
+        --muted:     #7a7f94;
+        --accent:    #5b6ef5;
+        --accent2:   #8b5cf6;
+        --green:     #22c55e;
+        --glow:      rgba(91,110,245,0.18);
+      }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        font-family: "Inter", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+
+      /* ── Noise overlay ── */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      /* ── Gradient blobs ── */
+      .blob {
+        position: fixed;
+        border-radius: 50%;
+        filter: blur(120px);
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.35;
+      }
+      .blob-1 { width: 600px; height: 600px; top: -180px; left: -180px; background: radial-gradient(circle, #5b6ef5, transparent 70%); }
+      .blob-2 { width: 500px; height: 500px; bottom: -120px; right: -120px; background: radial-gradient(circle, #8b5cf6, transparent 70%); }
+
+      /* ── Layout ── */
+      .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+      /* ── Nav ── */
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 0;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+      }
+      .logo-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .logo-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .logo-text {
+        font-weight: 800;
+        font-size: 18px;
+        color: var(--text);
+        letter-spacing: -0.02em;
+      }
+      .nav-cta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        text-decoration: none;
+        padding: 9px 18px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: border-color 0.2s, background 0.2s;
+      }
+      .nav-cta:hover { border-color: var(--accent); background: var(--glow); }
+      .nav-cta svg { opacity: 0.8; }
+
+      /* ── Hero ── */
+      .hero {
+        text-align: center;
+        padding: 90px 0 70px;
+      }
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 32px;
+      }
+      .hero-badge-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 8px var(--green);
+        animation: pulse 2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
+      .hero h1 {
+        font-size: clamp(38px, 7vw, 68px);
+        font-weight: 800;
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+        margin-bottom: 22px;
+      }
+      .grad {
+        background: linear-gradient(135deg, #818cf8 0%, #c084fc 60%, #f472b6 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .hero p {
+        font-size: clamp(16px, 2.5vw, 20px);
+        color: var(--muted);
+        max-width: 520px;
+        margin: 0 auto 44px;
+        line-height: 1.6;
+      }
+      .hero-actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+        color: #fff;
+        text-decoration: none;
+        padding: 14px 28px;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 16px;
+        box-shadow: 0 0 40px rgba(91,110,245,0.35);
+        transition: transform 0.15s, box-shadow 0.15s;
+      }
+      .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 0 60px rgba(91,110,245,0.5); }
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 15px;
+        font-weight: 500;
+        transition: color 0.2s;
+      }
+      .btn-secondary:hover { color: var(--text); }
+
+      /* ── Mock chat ── */
+      .chat-wrap {
+        max-width: 420px;
+        margin: 70px auto 0;
+        position: relative;
+      }
+      .chat-wrap::before {
+        content: "";
+        position: absolute;
+        inset: -40px;
+        background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
+        z-index: -1;
+      }
+      .chat-window {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 24px 80px rgba(0,0,0,0.5);
+      }
+      .chat-header {
+        background: var(--surface2);
+        border-bottom: 1px solid var(--border);
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .chat-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .chat-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .chat-name { font-weight: 700; font-size: 15px; }
+      .chat-status { font-size: 12px; color: var(--green); margin-top: 2px; }
+      .chat-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+      .msg {
+        background: var(--surface2);
+        border-radius: 14px 14px 14px 4px;
+        padding: 12px 14px;
+        font-size: 13.5px;
+        line-height: 1.55;
+        border: 1px solid var(--border);
+        max-width: 92%;
+      }
+      .msg b { color: #e8eaf0; }
+      .msg .label { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+      .msg code {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11.5px;
+        background: rgba(255,255,255,0.06);
+        padding: 1px 5px;
+        border-radius: 4px;
+        color: #a5b4fc;
+      }
+      .msg a-mock { color: #818cf8; }
+      .msg-green { color: var(--green); font-weight: 600; }
+      .msg-time { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: right; }
+      .inline-btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .inline-btn {
+        background: rgba(91,110,245,0.15);
+        border: 1px solid rgba(91,110,245,0.3);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12px;
+        color: #a5b4fc;
+        font-weight: 600;
+      }
+
+      /* ── Features ── */
+      .section { padding: 90px 0; }
+      .section-label {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 14px;
+      }
+      .section h2 {
+        font-size: clamp(26px, 4vw, 40px);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        margin-bottom: 16px;
+      }
+      .section > .container > p {
+        color: var(--muted);
+        font-size: 17px;
+        max-width: 480px;
+        line-height: 1.65;
+        margin-bottom: 56px;
+      }
+      .features-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+      }
+      .feature-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 28px;
+        transition: border-color 0.2s, transform 0.2s;
+      }
+      .feature-card:hover { border-color: rgba(91,110,245,0.4); transform: translateY(-3px); }
+      .feature-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        margin-bottom: 18px;
+      }
+      .feature-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+      .feature-card p { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+      /* ── Commands ── */
+      .commands-section { padding: 0 0 90px; }
+      .commands-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 10px;
+        margin-top: 40px;
+      }
+      .cmd-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px 18px;
+        transition: border-color 0.2s;
+      }
+      .cmd-card:hover { border-color: rgba(91,110,245,0.35); }
+      .cmd-name {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 13px;
+        font-weight: 600;
+        color: #a5b4fc;
+        margin-bottom: 6px;
+      }
+      .cmd-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+      /* ── Chains ── */
+      .chains-section { padding: 0 0 90px; }
+      .chains-section h2 { font-size: clamp(24px, 3.5vw, 36px); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 40px; }
+      .chains-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .chain-chip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 10px 20px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: border-color 0.2s;
+      }
+      .chain-chip:hover { border-color: rgba(91,110,245,0.4); }
+      .chain-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+      /* ── CTA banner ── */
+      .cta-section { padding: 0 0 100px; }
+      .cta-card {
+        background: linear-gradient(135deg, rgba(91,110,245,0.12) 0%, rgba(139,92,246,0.12) 100%);
+        border: 1px solid rgba(91,110,245,0.25);
+        border-radius: 24px;
+        padding: 64px 48px;
+        text-align: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .cta-card::before {
+        content: "";
+        position: absolute;
+        top: -80px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 400px;
+        height: 400px;
+        background: radial-gradient(circle, rgba(91,110,245,0.15), transparent 70%);
+        pointer-events: none;
+      }
+      .cta-card h2 { font-size: clamp(24px, 4vw, 38px); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 14px; }
+      .cta-card p { color: var(--muted); font-size: 17px; margin-bottom: 36px; }
+
+      /* ── Footer ── */
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 28px 0;
+      }
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .footer-copy { font-size: 13px; color: var(--muted); }
+      .footer-links { display: flex; gap: 20px; }
+      .footer-links a { font-size: 13px; color: var(--muted); text-decoration: none; transition: color 0.2s; }
+      .footer-links a:hover { color: var(--text); }
+
+      @media (max-width: 600px) {
+        .hero { padding: 60px 0 40px; }
+        .cta-card { padding: 40px 24px; }
+        .section { padding: 60px 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+
+    <!-- Nav -->
+    <div class="container">
+      <nav>
+        <a href="#" class="logo">
+          <div class="logo-icon"><img src="logo.png" alt="StakrrBot" /></div>
+          <span class="logo-text">StakrrBot</span>
+        </a>
+        <a href="#how-we-run" style="font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;transition:color 0.2s;" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">How We Run</a>
+        <a href="https://t.me/StakrrTG" target="_blank" rel="noopener" style="font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;transition:color 0.2s;" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">Community</a>
+        <a href="https://x.com/stakrrbot" target="_blank" rel="noopener" style="font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;transition:color 0.2s;" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">𝕏</a>
+        <a href="https://t.me/StakrrBot" class="nav-cta" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0zm5.95 8.18l-2.02 9.54c-.15.67-.54.84-1.09.52l-3-2.21-1.45 1.4c-.16.16-.3.3-.61.3l.22-3.07 5.6-5.06c.24-.22-.05-.34-.38-.12L7.17 13.9l-2.97-.93c-.64-.2-.66-.64.14-.95l11.57-4.46c.53-.19 1 .13.83.94-.01 0-.01-.01 0 0l.21-.32z"/></svg>
+          Open in Telegram
+        </a>
+      </nav>
+    </div>
+
+    <!-- Hero -->
+    <div class="container">
+      <section class="hero">
+        <div class="hero-badge">
+          <span class="hero-badge-dot"></span>
+          Live on Telegram
+        </div>
+        <h1>
+          Staking alerts.<br />
+          <span class="grad">Done right.</span>
+        </h1>
+        <p>
+          Track your Printr staking positions across Solana and EVM chains.
+          Get reward updates, position changes, and more — directly in Telegram.
+        </p>
+        <div class="hero-actions">
+          <a href="https://t.me/StakrrBot" class="btn-primary" target="_blank" rel="noopener">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0zm5.95 8.18l-2.02 9.54c-.15.67-.54.84-1.09.52l-3-2.21-1.45 1.4c-.16.16-.3.3-.61.3l.22-3.07 5.6-5.06c.24-.22-.05-.34-.38-.12L7.17 13.9l-2.97-.93c-.64-.2-.66-.64.14-.95l11.57-4.46c.53-.19 1 .13.83.94-.01 0-.01-.01 0 0l.21-.32z"/></svg>
+            Start for free
+          </a>
+          <a href="#features" class="btn-secondary">
+            See what it does
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </a>
+        </div>
+
+        <!-- Mock Telegram chat -->
+        <div class="chat-wrap">
+          <div class="chat-window">
+            <div class="chat-header">
+              <div class="chat-avatar"><img src="logo.png" alt="StakrrBot" /></div>
+              <div>
+                <div class="chat-name">StakrrBot</div>
+                <div class="chat-status">● online</div>
+              </div>
+            </div>
+            <div class="chat-body">
+              <div class="msg">
+                <div class="label">BRrrq...z6RV  ·  Solana</div>
+                <b>3 Positions</b>  ·  2 open  ·  1 closed
+                <br /><br />
+                <b>BONK</b>  ·  2 open positions<br />
+                &nbsp;&nbsp;Staked:&nbsp;&nbsp;&nbsp;<b>1,250,000.00 BONK</b><br />
+                &nbsp;&nbsp;Unlocks:&nbsp;<b>Jun 12, 2025</b><br />
+                &nbsp;&nbsp;SOL:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>0.842100</b><br />
+                <div class="inline-btns">
+                  <div class="inline-btn">👛 BRrrq...z6RV</div>
+                  <div class="inline-btn">✕</div>
+                </div>
+                <div class="msg-time">just now</div>
+              </div>
+              <div class="msg" style="align-self:flex-end; border-radius:14px 14px 4px 14px; background:rgba(91,110,245,0.12); border-color:rgba(91,110,245,0.25);">
+                <span class="msg-green">⚡ Rewards updated</span><br />
+                <b>Rewards:</b> SOL +0.021400<br />
+                <i style="color:var(--muted);font-size:12px;">1 position updated</i>
+                <div class="msg-time">just now</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Features -->
+    <div class="container">
+      <section class="section" id="features">
+        <div class="section-label">Features</div>
+        <h2>Everything you need to<br />stay on top of your stakes</h2>
+        <p>Set it up in 30 seconds. StakrrBot handles the rest — 24/7.</p>
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon">🔔</div>
+            <h3>Real-time Reward Alerts</h3>
+            <p>Get notified the moment your claimable rewards change, with configurable thresholds so you only hear what matters.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">📊</div>
+            <h3>Position Snapshots</h3>
+            <p>View all your open and closed staking positions grouped by token, with staked amounts, unlock dates, and claimable rewards.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">⛓️</div>
+            <h3>Multi-chain Support</h3>
+            <p>Track wallets across Solana, Ethereum, Base, Polygon, and Arbitrum from a single Telegram chat.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">⚡</div>
+            <h3>Instant Refresh</h3>
+            <p>All your wallets fetch in parallel. One command, and you see fresh data from every chain at once.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">🎛️</div>
+            <h3>Custom Cooldowns</h3>
+            <p>Control how often alerts fire with per-chat cooldown settings — from real-time updates to hourly digests.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">🔥</div>
+            <h3>Buyback &amp; Burn Stats</h3>
+            <p>See how much of each token has been bought back and burned by the protocol — live, per token, right in Telegram.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">🎁</div>
+            <h3>One-tap Claiming</h3>
+            <p>Claim your Solana staking rewards directly from Telegram. The bot signs and submits the transaction — no wallet connection or private key needed.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">📈</div>
+            <h3>Trending Tokens</h3>
+            <p>See what's hot on Printr right now. Tap Trending to get a live feed of the most active tokens across all supported chains.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon">🔒</div>
+            <h3>Read-only &amp; Safe</h3>
+            <p>StakrrBot only needs your public wallet address. No private keys, no signatures, no risk.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Commands -->
+    <div class="container">
+      <section class="commands-section">
+        <div class="section-label">Commands</div>
+        <h2 style="font-size:clamp(26px,4vw,40px);font-weight:800;letter-spacing:-0.025em;margin-bottom:10px;">Simple slash commands</h2>
+        <p style="color:var(--muted);font-size:17px;max-width:480px;line-height:1.65;">Everything lives in the command list — no cluttered keyboard, no setup screens.</p>
+        <div class="commands-grid">
+          <div class="cmd-card">
+            <div class="cmd-name">/watch</div>
+            <div class="cmd-desc">Add a wallet address to track</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/unwatch</div>
+            <div class="cmd-desc">Remove a wallet from tracking</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/list</div>
+            <div class="cmd-desc">See all your tracked wallets</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/positions</div>
+            <div class="cmd-desc">Full snapshot of all wallets now</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/refresh</div>
+            <div class="cmd-desc">Force an immediate check</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/alerts</div>
+            <div class="cmd-desc">Set minimum reward threshold</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/cooldown</div>
+            <div class="cmd-desc">Set alert cooldown in seconds</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/burns</div>
+            <div class="cmd-desc">Buyback &amp; burn stats for your staked tokens</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/trending</div>
+            <div class="cmd-desc">Live feed of the hottest tokens on Printr</div>
+          </div>
+          <div class="cmd-card">
+            <div class="cmd-name">/help</div>
+            <div class="cmd-desc">Show all available commands</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Chains -->
+    <div class="container">
+      <section class="chains-section">
+        <div class="section-label">Supported Chains</div>
+        <h2>Cross-chain by default</h2>
+        <div class="chains-row">
+          <div class="chain-chip">
+            <span class="chain-dot" style="background:#9945ff;box-shadow:0 0 8px #9945ff;"></span>
+            Solana
+          </div>
+          <div class="chain-chip">
+            <span class="chain-dot" style="background:#627eea;box-shadow:0 0 8px #627eea;"></span>
+            Ethereum
+          </div>
+          <div class="chain-chip">
+            <span class="chain-dot" style="background:#0052ff;box-shadow:0 0 8px #0052ff;"></span>
+            Base
+          </div>
+          <div class="chain-chip">
+            <span class="chain-dot" style="background:#8247e5;box-shadow:0 0 8px #8247e5;"></span>
+            Polygon
+          </div>
+          <div class="chain-chip">
+            <span class="chain-dot" style="background:#28a0f0;box-shadow:0 0 8px #28a0f0;"></span>
+            Arbitrum
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- How we run -->
+    <div class="container">
+      <section class="chains-section" id="how-we-run">
+        <div class="section-label">How We Run</div>
+        <h2>Free to use. Sustainably funded.</h2>
+        <p style="color:var(--muted);font-size:17px;max-width:580px;line-height:1.65;margin-bottom:48px;">
+          StakrrBot is completely free. No subscriptions, no paywalls. The bot is powered by creator fees from the <b style="color:var(--text);">$STAKRR</b> token — so the more the ecosystem grows, the better the bot gets.
+        </p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;max-width:800px;">
+          <div class="feature-card" style="border-color:rgba(91,110,245,0.25);">
+            <div class="feature-icon">💸</div>
+            <h3>$STAKRR Fees</h3>
+            <p>StakrrBot is powered by creator fees generated from the <b style="color:var(--text);">$STAKRR</b> token — no subscriptions, no paywalls, ever.</p>
+          </div>
+          <div class="feature-card" style="border-color:rgba(91,110,245,0.25);">
+            <div class="feature-icon">🔒</div>
+            <h3>Buyback &amp; Stake</h3>
+            <p>When needed, creator fees are used to buy back <b style="color:var(--text);">$STAKRR</b> from the market and stake it — reducing circulating supply and rewarding long-term holders.</p>
+          </div>
+          <div class="feature-card" style="border-color:rgba(91,110,245,0.25);">
+            <div class="feature-icon">♾️</div>
+            <h3>Always Free</h3>
+            <p>No premium tiers. No hidden costs. The bot stays free forever — its costs are covered by the token, not by users.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Token -->
+    <div class="container">
+      <section class="chains-section" id="token">
+        <div class="section-label">Token</div>
+        <h2>$STAKRR — powering the bot</h2>
+        <p style="color:var(--muted);font-size:17px;max-width:560px;line-height:1.65;margin-bottom:36px;">
+          StakrrBot is powered by the <b style="color:var(--text);">$STAKRR</b> token on Solana. Creator fees keep the bot running, fast, and free — forever.
+        </p>
+        <div style="display:inline-flex;align-items:center;gap:12px;background:var(--surface);border:1px solid rgba(91,110,245,0.35);border-radius:12px;padding:14px 20px;">
+          <span id="ca" style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#a5b4fc;">AkyVnxckopf3EakY98SYFz3W9aCAzYJncHnr8k54brrr</span>
+          <button onclick="navigator.clipboard.writeText(document.getElementById('ca').textContent);this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000)" style="background:rgba(91,110,245,0.15);border:1px solid rgba(91,110,245,0.3);border-radius:7px;padding:5px 12px;font-size:12px;color:#a5b4fc;cursor:pointer;font-family:inherit;font-weight:600;">Copy</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- CTA -->
+    <div class="container">
+      <section class="cta-section">
+        <div class="cta-card">
+          <h2>Ready to start tracking?</h2>
+          <p>Open StakrrBot on Telegram and add your first wallet in seconds.</p>
+          <a href="https://t.me/StakrrBot" class="btn-primary" target="_blank" rel="noopener">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0zm5.95 8.18l-2.02 9.54c-.15.67-.54.84-1.09.52l-3-2.21-1.45 1.4c-.16.16-.3.3-.61.3l.22-3.07 5.6-5.06c.24-.22-.05-.34-.38-.12L7.17 13.9l-2.97-.93c-.64-.2-.66-.64.14-.95l11.57-4.46c.53-.19 1 .13.83.94-.01 0-.01-.01 0 0l.21-.32z"/></svg>
+            Open StakrrBot
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <!-- Footer -->
+    <div class="container">
+      <footer>
+        <div class="footer-inner">
+          <span class="footer-copy">© 2025 StakrrBot · Built on <a href="https://printr.money" style="color:var(--muted);text-decoration:none;" target="_blank">Printr</a></span>
+          <div class="footer-links">
+            <a href="https://t.me/StakrrBot" target="_blank" rel="noopener">Bot</a>
+            <a href="https://t.me/StakrrTG" target="_blank" rel="noopener">Community</a>
+            <a href="https://x.com/stakrrbot" target="_blank" rel="noopener">𝕏</a>
+            <a href="#how-we-run">How We Run</a>
+            <a href="https://printr.money" target="_blank" rel="noopener">Printr</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
